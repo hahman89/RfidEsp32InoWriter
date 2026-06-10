@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RFID Writer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: system-ui, sans-serif;
+    background: #0f1117;
+    color: #e2e8f0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+  }
+
+  h1 { font-size: 1.6rem; font-weight: 700; margin-bottom: 2rem; letter-spacing: .04em; color: #f8fafc; }
+
+  .card {
+    background: #1e2130;
+    border: 1px solid #2d3148;
+    border-radius: 12px;
+    padding: 1.5rem;
+    width: 100%;
+    max-width: 560px;
+    margin-bottom: 1.5rem;
+  }
+
+  .card h2 { font-size: 1rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 1rem; }
+
+  label { display: block; font-size: .85rem; color: #94a3b8; margin-bottom: .35rem; margin-top: .9rem; }
+  label:first-of-type { margin-top: 0; }
+
+  input[type="text"], select {
+    width: 100%;
+    padding: .55rem .75rem;
+    background: #0f1117;
+    border: 1px solid #2d3148;
+    border-radius: 8px;
+    color: #e2e8f0;
+    font-size: 1rem;
+    font-family: 'Courier New', monospace;
+    outline: none;
+    transition: border-color .15s;
+  }
+  input[type="text"]:focus, select:focus { border-color: #6366f1; }
+  input.error { border-color: #ef4444; }
+
+  .uid-hint { font-size: .78rem; color: #64748b; margin-top: .3rem; }
+
+  .row { display: flex; gap: .75rem; }
+  .row > * { flex: 1; }
+
+  button {
+    padding: .6rem 1.2rem;
+    border: none;
+    border-radius: 8px;
+    font-size: .95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .15s, background .15s;
+  }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+
+  .btn-primary { background: #6366f1; color: #fff; }
+  .btn-primary:not(:disabled):hover { background: #4f46e5; }
+  .btn-secondary { background: #1e2130; color: #94a3b8; border: 1px solid #2d3148; }
+  .btn-secondary:not(:disabled):hover { background: #2d3148; }
+  .btn-danger { background: transparent; color: #ef4444; border: 1px solid #ef4444; padding: .35rem .7rem; font-size: .8rem; }
+  .btn-danger:hover { background: #ef444422; }
+  .btn-sm { padding: .35rem .7rem; font-size: .82rem; }
+
+  .actions { display: flex; gap: .75rem; margin-top: 1rem; }
+
+  /* Output */
+  #output {
+    background: #080b10;
+    border: 1px solid #1e2130;
+    border-radius: 8px;
+    padding: .75rem 1rem;
+    font-family: 'Courier New', monospace;
+    font-size: .8rem;
+    line-height: 1.6;
+    min-height: 80px;
+    max-height: 260px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .log-info  { color: #6366f1; }
+  .log-log   { color: #94a3b8; }
+  .log-error { color: #ef4444; }
+  .log-done  { color: #22c55e; font-weight: bold; }
+
+  /* Status badge */
+  #status {
+    display: inline-block;
+    font-size: .8rem;
+    font-weight: 600;
+    padding: .25rem .75rem;
+    border-radius: 99px;
+    margin-bottom: .75rem;
+  }
+  .status-idle    { background: #1e2130; color: #64748b; }
+  .status-busy    { background: #312e81; color: #a5b4fc; }
+  .status-ok      { background: #14532d; color: #86efac; }
+  .status-error   { background: #7f1d1d; color: #fca5a5; }
+
+  /* Saved list */
+  .saved-item {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .6rem .75rem;
+    background: #0f1117;
+    border: 1px solid #2d3148;
+    border-radius: 8px;
+    margin-bottom: .5rem;
+    cursor: pointer;
+    transition: border-color .15s;
+  }
+  .saved-item:hover { border-color: #6366f1; }
+  .saved-item.selected { border-color: #6366f1; background: #1e1b4b; }
+  .saved-name { font-weight: 600; flex: 1; }
+  .saved-uid  { font-family: 'Courier New', monospace; font-size: .85rem; color: #94a3b8; }
+  .no-saved   { color: #475569; font-size: .88rem; text-align: center; padding: .5rem; }
+
+  .port-row { display: flex; gap: .5rem; align-items: flex-end; }
+  .port-row select { flex: 1; }
+  .port-row button { flex-shrink: 0; height: 38px; }
+</style>
+</head>
+<body>
+
+<h1>RFID Writer</h1>
+
+<!-- Write card -->
+<div class="card">
+  <h2>Write UID</h2>
+
+  <label for="portSel">COM Port</label>
+  <div class="port-row">
+    <select id="portSel"></select>
+    <button class="btn-secondary" onclick="loadPorts()">Refresh</button>
+  </div>
+
+  <label for="uidInput">UID (8 hex characters)</label>
+  <input type="text" id="uidInput" maxlength="8" placeholder="5A6F2244" spellcheck="false"
+         oninput="onUidInput(this)">
+  <div class="uid-hint" id="uidHint">&nbsp;</div>
+
+  <div class="actions">
+    <button class="btn-primary" id="writeBtn" onclick="doWrite()">Upload to Device</button>
+    <button class="btn-secondary" onclick="openSaveModal()">Save UID</button>
+  </div>
+</div>
+
+<!-- Output card -->
+<div class="card">
+  <h2>Output</h2>
+  <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:.75rem;">
+    <span id="status" class="status-idle">Idle</span>
+    <button class="btn-secondary btn-sm" id="stopBtn" style="display:none;" onclick="stopMonitor()">Stop Monitor</button>
+  </div>
+  <div id="output">Ready.</div>
+</div>
+
+<!-- Saved UIDs card -->
+<div class="card">
+  <h2>Saved UIDs</h2>
+  <div id="savedList"></div>
+</div>
+
+<!-- Save modal -->
+<div id="modal" style="display:none;position:fixed;inset:0;background:#000a;z-index:10;display:none;align-items:center;justify-content:center;">
+  <div class="card" style="max-width:380px;width:100%;position:relative;">
+    <h2>Save UID</h2>
+    <label>Name</label>
+    <input type="text" id="saveName" placeholder="e.g. Badge #1">
+    <label>UID</label>
+    <input type="text" id="saveUid" maxlength="8" placeholder="5A6F2244" spellcheck="false">
+    <div class="actions" style="margin-top:1rem;">
+      <button class="btn-primary" onclick="confirmSave()">Save</button>
+      <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const uidInput = document.getElementById('uidInput');
+const uidHint  = document.getElementById('uidHint');
+const writeBtn = document.getElementById('writeBtn');
+const output   = document.getElementById('output');
+const statusEl = document.getElementById('status');
+const modal    = document.getElementById('modal');
+
+// --- Port ---
+async function loadPorts() {
+  const sel = document.getElementById('portSel');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">Loading...</option>';
+  const ports = await fetch('/api/ports').then(r => r.json()).catch(() => []);
+  sel.innerHTML = ports.length
+    ? ports.map(p => `<option value="${p.port}" ${p.port===prev?'selected':''}>${p.label}</option>`).join('')
+    : '<option value="">No ports found</option>';
+}
+
+// --- UID input ---
+function onUidInput(el) {
+  el.value = el.value.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+  el.classList.toggle('error', el.value.length > 0 && el.value.length < 8);
+  if (el.value.length === 8) {
+    const b = el.value.match(/.{2}/g);
+    uidHint.textContent = `→  {0x${b[0]}, 0x${b[1]}, 0x${b[2]}, 0x${b[3]}}`;
+    uidHint.style.color = '#6366f1';
+  } else {
+    uidHint.textContent = el.value.length > 0 ? `${8 - el.value.length} more character(s) needed` : ' ';
+    uidHint.style.color = '#64748b';
+  }
+}
+
+// --- Upload ---
+function setStatus(type, text) {
+  statusEl.className = 'status-' + type;
+  statusEl.textContent = text;
+}
+
+function appendOutput(type, msg) {
+  const line = document.createElement('span');
+  line.className = 'log-' + type;
+  line.textContent = msg.trimEnd() + '\n';
+  output.appendChild(line);
+  output.scrollTop = output.scrollHeight;
+}
+
+function doWrite() {
+  const uid  = uidInput.value.trim();
+  const port = document.getElementById('portSel').value;
+  if (!/^[0-9A-Fa-f]{8}$/.test(uid)) { uidInput.classList.add('error'); return; }
+  if (!port) { alert('Select a COM port first.'); return; }
+
+  output.innerHTML = '';
+  writeBtn.disabled = true;
+  setStatus('busy', 'Working…');
+
+  const stopBtn = document.getElementById('stopBtn');
+  const es = new EventSource(`/api/upload?uid=${uid}&port=${encodeURIComponent(port)}`);
+  es.onmessage = e => {
+    const { type, msg } = JSON.parse(e.data);
+    appendOutput(type, msg);
+    if (type === 'monitor') {
+      setStatus('busy', 'Waiting for card…');
+      stopBtn.style.display = 'inline-block';
+      writeBtn.disabled = false;
+    }
+    if (type === 'serial') {
+      // Highlight success/failure lines
+      const lower = msg.toLowerCase();
+      if (lower.includes('wrote new uid') || lower.includes('new uid and contents'))
+        appendOutput('done', msg);
+      else if (lower.includes('failed'))
+        appendOutput('error', msg);
+    }
+    if (type === 'error') { setStatus('error', 'Error'); es.close(); stopBtn.style.display = 'none'; writeBtn.disabled = false; }
+    if (type === 'info' && msg.includes('Serial monitor closed')) { setStatus('idle', 'Idle'); stopBtn.style.display = 'none'; }
+  };
+  es.onerror = () => { setStatus('error', 'Connection lost'); es.close(); stopBtn.style.display = 'none'; writeBtn.disabled = false; };
+}
+
+async function stopMonitor() {
+  await fetch('/api/stop-monitor');
+  document.getElementById('stopBtn').style.display = 'none';
+  setStatus('idle', 'Idle');
+}
+
+// --- Saved UIDs ---
+async function loadSaved() {
+  const saved = await fetch('/api/saved').then(r => r.json()).catch(() => []);
+  const list = document.getElementById('savedList');
+  if (!saved.length) {
+    list.innerHTML = '<div class="no-saved">No saved UIDs yet.</div>';
+    return;
+  }
+  list.innerHTML = saved.map(s => `
+    <div class="saved-item" onclick="selectSaved('${s.uid}', this)">
+      <span class="saved-name">${escHtml(s.name)}</span>
+      <span class="saved-uid">${s.uid}</span>
+      <button class="btn-danger" onclick="deleteSaved(event, ${s.id})">Delete</button>
+    </div>`).join('');
+}
+
+function selectSaved(uid, el) {
+  document.querySelectorAll('.saved-item').forEach(i => i.classList.remove('selected'));
+  el.classList.add('selected');
+  uidInput.value = uid;
+  onUidInput(uidInput);
+}
+
+async function deleteSaved(e, id) {
+  e.stopPropagation();
+  await fetch('/api/saved/' + id, { method: 'DELETE' });
+  loadSaved();
+}
+
+// --- Save modal ---
+function openSaveModal() {
+  document.getElementById('saveName').value = '';
+  document.getElementById('saveUid').value = uidInput.value;
+  modal.style.display = 'flex';
+  setTimeout(() => document.getElementById('saveName').focus(), 50);
+}
+function closeModal() { modal.style.display = 'none'; }
+async function confirmSave() {
+  const name = document.getElementById('saveName').value.trim();
+  const uid  = document.getElementById('saveUid').value.trim().toUpperCase();
+  if (!name || !/^[0-9A-Fa-f]{8}$/.test(uid)) { alert('Enter a name and a valid 8-char hex UID.'); return; }
+  await fetch('/api/saved', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, uid })
+  });
+  closeModal();
+  loadSaved();
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+
+// Init
+loadPorts();
+loadSaved();
+</script>
+</body>
+</html>
