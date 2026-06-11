@@ -64,7 +64,13 @@ void loop() {
   // Set new UID
   byte newUid[] = NEW_UID;
   if ( mfrc522.MIFARE_SetUid(newUid, (byte)4, true) ) {
-    Serial.println(F("Wrote new UID to card."));
+    Serial.print(F("Wrote new UID to card:"));
+    for (int i = 0; i < 4; i++) {
+      Serial.print(" ");
+      if (newUid[i] < 0x10) Serial.print("0");
+      Serial.print(newUid[i], HEX);
+    }
+    Serial.println();
   } else {
     Serial.println(F("Failed to write new UID. Is this a UID-changeable card?"));
   }
