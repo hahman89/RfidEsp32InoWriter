@@ -45,6 +45,13 @@ node server.js
 
 Then open **http://localhost:3000** in your browser.
 
+Or run one of the scripts:
+
+Windows: WindowsStartRfidWriter.bat
+Mac: MacStartRfidWriter.sh
+
+This will run the node server and open the interface at once.
+
 ## Usage
 
 1. Plug in the ESP32 via USB
